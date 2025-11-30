@@ -1,0 +1,11 @@
+{
+  "src": [
+    "pages/login",
+    "pages/register",
+    "pages/Index",
+    "pages/welcome",
+    "pages/profile",
+    "pages/taskList",
+    "pages/taskDetail"
+  ]
+}
