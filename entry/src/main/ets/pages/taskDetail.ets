@@ -70,16 +70,21 @@ struct TaskDetailPage {
     this.isEditing = false;
   }
 
-  // 3. 提交保存
   async saveTask() {
+    console.info('TaskDetail: 开始保存任务...');
+
     if (!this.editTitle.trim()) {
-      promptAction.showToast({ message: '标题不能为空' });
+      // 给这里的 toast 也加上保护
+      try { promptAction.showToast({ message: '标题不能为空' }); } catch (e) {}
       return;
     }
-    try {
-      // 格式化日期为 ISO 字符串 (与 AddTaskDialog 逻辑一致)
-      const dateStr = this.formatDateTimeForSubmit(this.editDate);
 
+    // === 第一步：核心数据保存 ===
+    try {
+      const dateStr = this.formatDateTimeForSubmit(this.editDate);
+      console.info('TaskDetail: 正在调用接口 updateTask...');
+
+      // 等待接口返回
       await updateTask(this.taskId, {
         taskTitle: this.editTitle,
         taskDescription: this.editDescription,
@@ -87,19 +92,31 @@ struct TaskDetailPage {
         isDone: this.editIsDone,
         taskDueDate: dateStr
       });
+      console.info('TaskDetail: 接口调用成功');
 
-      promptAction.showToast({ message: '更新成功' });
-      this.isEditing = false;
-      router.back();
     } catch (error) {
+      // 只有接口挂了才会进这里
+      console.error('TaskDetail: API保存失败', JSON.stringify(error));
       let msg = '更新失败';
       if (error instanceof Error) msg = error.message;
-      promptAction.showToast({ message: msg });
+      try { promptAction.showToast({ message: msg }); } catch (e) {}
+      return; // 终止执行
+    }
+
+
+
+
+    this.isEditing = false;
+
+    // 手动更新一下视图绑定的 task 数据，防止跳转失败时看到旧数据
+    if (this.task) {
+      this.task.taskTitle = this.editTitle;
+      this.task.taskDescription = this.editDescription;
+      this.task.taskPriority = this.editPriority;
+      this.task.isDone = this.editIsDone;
+      this.task.taskDueDate = this.formatDateTimeForSubmit(this.editDate);
     }
   }
-
-  // === 辅助函数 ===
-
   // 提交给后端的格式
   private formatDateTimeForSubmit(date: Date): string {
     const y = date.getFullYear();
@@ -155,9 +172,12 @@ struct TaskDetailPage {
     Column() {
       // === 顶部导航 ===
       Row() {
-        Text('< 返回')
-          .fontSize(16)
+        // 返回按钮
+        Text('‹ 返回')
+          .fontSize(18)
           .fontColor('#007DFF')
+          .fontWeight(FontWeight.Medium)
+          .padding({ left: 4, right: 20 })
           .onClick(() => {
             if (this.isEditing) {
               this.cancelEditing();
@@ -166,34 +186,38 @@ struct TaskDetailPage {
             }
           })
 
+        // 标题
         Text(this.isEditing ? '编辑任务' : '任务详情')
-          .fontSize(18)
+          .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .layoutWeight(1)
           .textAlign(TextAlign.Center)
 
-        // 右侧操作按钮
+        // 操作按钮
         if (this.loading) {
           Blank().width(40)
         } else if (this.isEditing) {
           Text('保存')
-            .fontSize(16)
-            .fontColor('#007DFF')
+            .fontSize(18)
             .fontWeight(FontWeight.Medium)
-            .onClick(() => this.saveTask()
-            )
+            .fontColor('#007DFF')
+            .padding({ left: 20, right: 4 })
+            .onClick(() => this.saveTask())
         } else {
           Text('编辑')
-            .fontSize(16)
+            .fontSize(18)
             .fontColor('#007DFF')
+            .fontWeight(FontWeight.Medium)
+            .padding({ left: 20, right: 4 })
             .onClick(() => this.startEditing())
         }
       }
       .width('100%')
-      .height(56)
+      .height(58)
       .padding({ left: 16, right: 16 })
       .backgroundColor(Color.White)
-      .shadow({ radius: 4, color: '#05000000', offsetY: 1 })
+      .shadow({ radius: 8, color: '#15000000', offsetY: 2 })
+
 
       // === 内容区域 ===
       if (this.loading) {
@@ -205,7 +229,6 @@ struct TaskDetailPage {
       } else if (this.task) {
         Scroll() {
           Column() {
-            // === 1. 核心信息区域 (标题、优先级、状态) ===
             Column() {
               if (this.isEditing) {
                 // --- 编辑模式：标题输入 ---

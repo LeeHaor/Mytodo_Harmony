@@ -1,6 +1,4 @@
 import router from '@ohos.router';
-// 注意：需要确保 utils/taskService 中的 createTask 函数也能接收 priority 参数
-// 例如: export async function createTask(title: string, desc: string, date: string, priority: string) ...
 import { fetchTasks, createTask, updateTask, deleteTask } from '../utils/taskService';
 import promptAction from '@ohos.promptAction';
 
@@ -14,7 +12,6 @@ interface TodoItem {
   taskDueDate?: string;
 }
 
-// === 1. AddTaskDialog 修改部分 ===
 
 @CustomDialog
 struct AddTaskDialog {
@@ -194,14 +191,12 @@ struct AddTaskDialog {
   }
 }
 
-
 @Entry
 @Component
-struct TodoListPage {
+struct TaskList {
   @State todos: TodoItem[] = [];
   @State loading: boolean = false;
 
-  // 更新 dialogController 以接收 priority
   dialogController: CustomDialogController = new CustomDialogController({
     builder: AddTaskDialog({
       confirm: (title: string, desc: string, date: string, priority: 'NORMAL' | 'FLAGGED') => {
@@ -213,15 +208,18 @@ struct TodoListPage {
     autoCancel: true
   });
 
-  aboutToAppear() {
+
+  // onPageShow 在页面每次显示时都会触发（包括第一次进入和从详情页返回）
+  onPageShow() {
     this.loadTasks();
   }
+  // -----------------------------------------------------------------
 
   async loadTasks() {
+
     this.loading = true;
     try {
       const tasks = await fetchTasks();
-      // 排序逻辑：未完成在前，未完成中高优先级在前，最后按时间倒序
       this.todos = tasks.sort((a, b) => {
         if (a.isDone !== b.isDone) return Number(a.isDone) - Number(b.isDone);
         if (a.taskPriority !== b.taskPriority) return a.taskPriority === 'FLAGGED' ? -1 : 1;
@@ -234,11 +232,9 @@ struct TodoListPage {
     }
   }
 
-  // 更新 addTodo 接收 priority
+
   async addTodo(title: string, desc: string, date: string, priority: 'NORMAL' | 'FLAGGED'): Promise<void> {
     try {
-      // 假设后端 createTask 接口支持第四个参数 priority
-      // 如果 service 层还没有改，你需要去 update taskService.ts
       await createTask(title, desc, date, priority);
       await this.loadTasks();
       promptAction.showToast({ message: '任务添加成功' });
@@ -255,8 +251,7 @@ struct TodoListPage {
       await updateTask(item.taskId, {
         isDone: !item.isDone
       });
-
-      await this.loadTasks(); // 重新拉取刷新
+      await this.loadTasks();
     } catch (error) {
       console.error('更新失败:', JSON.stringify(error));
     }
@@ -300,6 +295,7 @@ struct TodoListPage {
 
   build() {
     Stack() {
+
       Column() {
         // 顶部导航栏
         Row() {
@@ -366,7 +362,7 @@ struct TodoListPage {
                     // 标题行 + 状态标签
                     Row() {
                       Row() {
-                        // === 核心修改：高优先级视觉标识 ===
+
                         if (item.taskPriority === 'FLAGGED' && !item.isDone) {
                           Text('🚩')
                             .fontSize(14)
@@ -385,7 +381,7 @@ struct TodoListPage {
                       }
                       .layoutWeight(1)
 
-                      // 状态胶囊标签
+
                       Text(this.getStatusText(item.isDone))
                         .fontSize(10)
                         .fontColor(this.getStatusColor(item.isDone))
@@ -449,7 +445,7 @@ struct TodoListPage {
                   .layoutWeight(1)
                   .alignItems(HorizontalAlign.Start)
                   .onClick(() => {
-                    // === 核心修改：点击跳转逻辑 ===
+
                     router.pushUrl({
                       url: 'pages/taskDetail',
                       params: {

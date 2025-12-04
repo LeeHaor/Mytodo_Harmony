@@ -72,6 +72,7 @@ export async function fetchTasks(): Promise<TodoItem[]> {
   return tasks.map((task):TodoItem => ({
     taskId: task.taskId,
     taskTitle: task.taskTitle,
+    taskDescription: task.taskDescription,
     isDone: task.taskStatus === 'COMPLETED',
     taskPriority: task.taskPriority,
     taskDueDate: task.taskDueDate
@@ -167,7 +168,7 @@ export async function updateTask(taskId: number, changes: UpdateTaskParams): Pro
 
   // 发送 PUT 请求
   const response = await HttpUtil.put(`/api/tasks/${taskId}`, body, token);
-
+  console.info('【DEBUG】updateTask response:', JSON.stringify(response));
   if (response.code !== '200') {
     throw new Error(response.msg || '更新任务失败');
   }
