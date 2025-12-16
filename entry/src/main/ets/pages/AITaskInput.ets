@@ -4,6 +4,7 @@ import { AIService, AITaskParseResponse, AITaskCreateResponse } from '../service
 import { createTask } from '../utils/taskService'; // 修正导入路径
 import { PromptAction, UIContext } from '@ohos.arkui.UIContext';
 
+
 @Entry
 @Component
 struct AITaskInput {
@@ -194,14 +195,18 @@ struct AITaskInput {
               .width('100%')
               .textAlign(TextAlign.Start)
 
-            TextArea({ placeholder: '例如：明天下午3点前完成项目报告，这个很重要需要标记' })
+            // 关键修改：TextArea需要正确绑定value
+            TextArea({
+              placeholder: '例如：明天下午3点前完成项目报告，这个很重要需要标记',
+              text: this.naturalLanguage // 绑定到状态变量
+            })
               .width('100%')
               .height(120)
               .backgroundColor('#F5F7FA')
               .borderRadius(12)
               .padding(12)
               .onChange((value: string) => {
-                this.naturalLanguage = value;
+                this.naturalLanguage = value; // 更新状态变量
               })
 
             // 输入提示
@@ -420,8 +425,27 @@ struct AITaskInput {
                         .width('100%')
                         .margin({ bottom: 8 })
 
-                      // 使用Row和换行逻辑
-                      this.buildTagsSection(this.parsedTask.tags)
+                      // 使用Row水平排列标签
+                      Row() {
+                        ForEach(this.parsedTask.tags.slice(0, 3), (tag: string, index: number) => {
+                          Text(tag)
+                            .fontSize(12)
+                            .fontColor('#666')
+                            .backgroundColor('#F0F0F0')
+                            .padding({ left: 8, right: 8, top: 4, bottom: 4 })
+                            .borderRadius(4)
+                            .margin({ right: 8 })
+                        })
+
+                        // 如果有更多标签，显示数量
+                        if (this.parsedTask.tags.length > 3) {
+                          Text(`+${this.parsedTask.tags.length - 3}`)
+                            .fontSize(12)
+                            .fontColor('#999')
+                        }
+                      }
+                      .width('100%')
+                      .justifyContent(FlexAlign.Start)
                     }
                     .width('100%')
                     .margin({ top: 8 })
@@ -513,10 +537,10 @@ struct AITaskInput {
   }
 
   @Builder
-  buildExampleItem(text: string, description: string) {
+  buildExampleItem(exampleText: string, description: string) {
     Row() {
       Column({ space: 4 }) {
-        Text(text)
+        Text(exampleText)
           .fontSize(14)
           .fontColor('#333')
         Text(description)
@@ -525,66 +549,32 @@ struct AITaskInput {
       }
       .layoutWeight(1)
 
+      // 复制按钮 - 关键修改：确保点击后更新TextArea
       Image($r('app.media.ic_copy'))
         .width(20)
         .height(20)
         .objectFit(ImageFit.Contain)
         .onClick(() => {
-          this.naturalLanguage = text;
+          // 更新自然语言输入
+          this.naturalLanguage = exampleText;
+
+          // 为了确保UI更新，可以添加以下代码
+          const uiContext: UIContext = this.getUIContext();
+          const promptAction: PromptAction = uiContext.getPromptAction();
+          promptAction.showToast({
+            message: '示例已复制到输入框',
+            duration: 1000
+          });
+
+          // 如果有预览，清除预览状态
+          if (this.showPreview) {
+            this.showPreview = false;
+            this.parsedTask = null;
+          }
         })
     }
     .width('100%')
     .padding({ top: 12, bottom: 12 })
     .border({ width: { bottom: 1 }, color: '#F0F0F0' })
-  }
-
-  // 在 AITaskInput.ets 中，修改 buildTagsSection 方法：
-
-  @Builder
-  buildTagsSection(tags: string[]) {
-    // 使用 Column 和多个 Row 来模拟换行效果
-    Column() {
-      // 第一行（最多显示2个标签）
-      if (tags.length > 0) {
-        Row() {
-          ForEach(tags.slice(0, Math.min(2, tags.length)), (tag: string, index: number) => {
-            Text(tag)
-              .fontSize(12)
-              .fontColor('#666')
-              .backgroundColor('#F0F0F0')
-              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-              .borderRadius(4)
-              .margin({ right: 8, bottom: 8 })
-          })
-        }
-        .width('100%')
-      }
-
-      // 第二行（如果有第3个标签）
-      if (tags.length > 2) {
-        Row() {
-          ForEach(tags.slice(2, 3), (tag: string) => {
-            Text(tag)
-              .fontSize(12)
-              .fontColor('#666')
-              .backgroundColor('#F0F0F0')
-              .padding({ left: 8, right: 8, top: 4, bottom: 4 })
-              .borderRadius(4)
-              .margin({ right: 8, bottom: 8 })
-          })
-        }
-        .width('100%')
-      }
-
-      // 如果有更多标签，显示数量
-      if (tags.length > 3) {
-        Text(`+${tags.length - 3}个`)
-          .fontSize(12)
-          .fontColor('#999')
-          .margin({ bottom: 8 })
-      }
-    }
-    .width('100%')
-    .alignItems(HorizontalAlign.Start)
   }
 }

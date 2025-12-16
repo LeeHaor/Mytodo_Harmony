@@ -61,7 +61,7 @@ struct AddTaskDialog {
       // 标题
       Text('标题').fontSize(14).fontColor('#666').margin({ bottom: 8 }).width('100%')
       TextInput({ placeholder: '要做什么？', text: this.taskTitle })
-        .onChange((value) => { this.taskTitle = value; })
+        .onChange((value:string) => { this.taskTitle = value; })
         .margin({ bottom: 16 })
         .height(48)
         .backgroundColor('#F5F7FA')
