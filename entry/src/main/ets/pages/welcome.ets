@@ -146,7 +146,7 @@ struct Welcome {
 
           // 功能按钮区域
           Column() {
-            Button('查看任务列表')
+            Button('任务列表')
               .width('100%')
               .height(45)
               .backgroundColor('#007DFF')

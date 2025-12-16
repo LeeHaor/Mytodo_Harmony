@@ -1,10 +1,20 @@
 // pages/TaskDetail.ets
 import router from '@ohos.router';
 import promptAction from '@ohos.promptAction';
-import { getTaskDetail, updateTask, TodoItem } from '../utils/taskService'; // 确保导入 updateTask
+import { getTaskDetail, updateTask, createTask, TodoItem } from '../utils/taskService'; // 确保导入 updateTask
+
+interface AIParsedData {
+  title: string;
+  description: string;
+  priority: string;
+  dueDate: string;
+  status?: string;
+  // 其他字段...
+}
 
 interface TaskRouterParams {
-  taskId: number;
+  taskId?: number;         // 变为可选
+  aiParsedTask?: string;   // 新增参数：AI解析后的JSON字符串
 }
 
 @Entry
@@ -16,6 +26,10 @@ struct TaskDetailPage {
 
   // === 编辑模式状态 ===
   @State isEditing: boolean = false;
+
+  // 新增状态：是否为新建模式
+  @State isCreating: boolean = false;
+
   @State editTitle: string = '';
   @State editDescription: string = '';
   @State editDate: Date = new Date();
@@ -26,10 +40,67 @@ struct TaskDetailPage {
     const params = router.getParams() as TaskRouterParams;
     if (params && params.taskId) {
       this.taskId = params.taskId;
+      this.isCreating = false;
       this.loadDetail();
-    } else {
+    }else if (params && params.aiParsedTask) {
+      // --- 场景B：从 AI 解析页面跳转过来，准备新建 ---
+      this.isCreating = true;
+      this.loading = false; // 不需要网络加载
+      this.initFromAI(params.aiParsedTask);
+    }
+    else {
       promptAction.showToast({ message: '参数错误' });
       router.back();
+    }
+  }
+
+  // 5. 解析 AI 数据并填充表单
+  initFromAI(jsonStr: string) {
+    try {
+      console.info('TaskDetail: 初始化AI数据', jsonStr);
+      const aiData: AIParsedData = JSON.parse(jsonStr);
+
+      // --- 填充编辑变量 ---
+      this.editTitle = aiData.title || '';
+      this.editDescription = aiData.description || '';
+
+      // 转换优先级
+      if (aiData.priority === 'FLAGGED') {
+        this.editPriority = 'FLAGGED';
+      } else {
+        this.editPriority = 'NORMAL';
+      }
+
+      // 转换日期
+      if (aiData.dueDate) {
+        this.editDate = new Date(aiData.dueDate);
+      } else {
+        // 如果 AI 没解析出时间，默认设为明天或今天
+        this.editDate = new Date();
+      }
+
+      // --- 核心状态设置 ---
+      // 自动进入编辑模式
+      this.isEditing = true;
+
+      // 构建一个临时的 task 对象用于 UI 显示（防止 build 中读取 null 报错）
+      // 注意：taskId 设为 -1 代表暂未存入数据库
+      this.task = {
+        taskId: -1,
+        taskTitle: this.editTitle,
+        taskDescription: this.editDescription,
+        taskPriority: this.editPriority,
+        isDone: false,
+        taskDueDate: this.formatDateTimeForSubmit(this.editDate),
+      } as TodoItem;
+
+    } catch (e) {
+      console.error('TaskDetail: 解析AI数据失败', e);
+      promptAction.showToast({ message: 'AI数据解析错误，请手动输入' });
+      // 即使解析失败，也允许用户手动创建，不退出
+      this.isEditing = true;
+      this.isCreating = true;
+      this.task = { taskId: -1, taskTitle: '', isDone: false, taskPriority: 'NORMAL', taskDueDate: '' } as TodoItem;
     }
   }
 
@@ -67,56 +138,88 @@ struct TaskDetailPage {
 
   // 2. 取消编辑
   cancelEditing() {
-    this.isEditing = false;
+    if (this.isCreating) {
+      // 如果是新建模式下点击取消/返回，直接退回上一页
+      router.back();
+    } else {
+      // 如果是编辑模式，只是退出编辑状态
+      this.isEditing = false;
+    }
   }
 
+
+  // 6. 核心保存逻辑
   async saveTask() {
     console.info('TaskDetail: 开始保存任务...');
 
     if (!this.editTitle.trim()) {
-      // 给这里的 toast 也加上保护
       try { promptAction.showToast({ message: '标题不能为空' }); } catch (e) {}
       return;
     }
 
-    // === 第一步：核心数据保存 ===
     try {
+      // 格式化日期字符串
       const dateStr = this.formatDateTimeForSubmit(this.editDate);
-      console.info('TaskDetail: 正在调用接口 updateTask...');
 
-      // 等待接口返回
-      await updateTask(this.taskId, {
-        taskTitle: this.editTitle,
-        taskDescription: this.editDescription,
-        taskPriority: this.editPriority,
-        isDone: this.editIsDone,
-        taskDueDate: dateStr
-      });
-      console.info('TaskDetail: 接口调用成功');
+      if (this.isCreating) {
+        // ===========================
+        // 分支 1: 调用创建接口
+        // ===========================
+        console.info('TaskDetail: 调用 createTask 接口');
+
+        // 注意： Service 中 createTask 不需要 ID，参数顺序为 title, desc, date, priority
+         await createTask(
+          this.editTitle,
+          this.editDescription,
+          dateStr,
+          this.editPriority
+        );
+        // 2. 手动构建用于 UI 显示的 task 对象
+        // 注意：由于后端没给 ID，这里 taskId 依然是 -1
+        this.task = {
+          taskId: 0,
+          taskTitle: this.editTitle,
+          taskDescription: this.editDescription,
+          taskPriority: this.editPriority,
+          isDone: false, // 新建默认未完成
+          taskDueDate: dateStr
+        } as TodoItem;
+
+        this.isCreating = false;
+        this.isEditing = false;
+      } else {
+        // ===========================
+        // 分支 2: 调用更新接口
+        // ===========================
+        console.info('TaskDetail: 调用 updateTask 接口');
+
+        await updateTask(this.taskId, {
+          taskTitle: this.editTitle,
+          taskDescription: this.editDescription,
+          taskPriority: this.editPriority,
+          isDone: this.editIsDone,
+          taskDueDate: dateStr
+        });
+
+        // 更新本地视图数据
+        this.isEditing = false;
+        if (this.task) {
+          this.task.taskTitle = this.editTitle;
+          this.task.taskDescription = this.editDescription;
+          this.task.taskPriority = this.editPriority;
+          this.task.isDone = this.editIsDone;
+          this.task.taskDueDate = dateStr;
+        }
+      }
 
     } catch (error) {
-      // 只有接口挂了才会进这里
-      console.error('TaskDetail: API保存失败', JSON.stringify(error));
-      let msg = '更新失败';
+      console.error('TaskDetail: API操作失败', JSON.stringify(error));
+      let msg = '操作失败';
       if (error instanceof Error) msg = error.message;
       try { promptAction.showToast({ message: msg }); } catch (e) {}
-      return; // 终止执行
-    }
-
-
-
-
-    this.isEditing = false;
-
-    // 手动更新一下视图绑定的 task 数据，防止跳转失败时看到旧数据
-    if (this.task) {
-      this.task.taskTitle = this.editTitle;
-      this.task.taskDescription = this.editDescription;
-      this.task.taskPriority = this.editPriority;
-      this.task.isDone = this.editIsDone;
-      this.task.taskDueDate = this.formatDateTimeForSubmit(this.editDate);
     }
   }
+
   // 提交给后端的格式
   private formatDateTimeForSubmit(date: Date): string {
     const y = date.getFullYear();
@@ -182,12 +285,12 @@ struct TaskDetailPage {
             if (this.isEditing) {
               this.cancelEditing();
             } else {
-              router.back();
+              router.replaceUrl({ url: 'pages/taskList' });
             }
           })
 
-        // 标题
-        Text(this.isEditing ? '编辑任务' : '任务详情')
+        // 7. 标题动态显示
+        Text(this.isCreating ? '新建任务' : (this.isEditing ? '编辑任务' : '任务详情'))
           .fontSize(20)
           .fontWeight(FontWeight.Bold)
           .layoutWeight(1)
@@ -257,21 +360,23 @@ struct TaskDetailPage {
                 .margin({ bottom: 16 })
 
                 // --- 编辑模式：状态切换 ---
-                Row() {
-                  Text('当前状态').fontSize(14).fontColor('#333')
+                if (!this.isCreating) {
                   Row() {
-                    Text(this.editIsDone ? '已完成' : '进行中')
-                      .fontColor(this.editIsDone ? '#999' : '#007DFF')
-                      .margin({ right: 10 })
-                    Toggle({ type: ToggleType.Switch, isOn: this.editIsDone })
-                      .onChange((isOn) => {
-                        this.editIsDone = isOn;
-                      })
-                      .selectedColor('#999') // 完成色
+                    Text('当前状态').fontSize(14).fontColor('#333')
+                    Row() {
+                      Text(this.editIsDone ? '已完成' : '进行中')
+                        .fontColor(this.editIsDone ? '#999' : '#007DFF')
+                        .margin({ right: 10 })
+                      Toggle({ type: ToggleType.Switch, isOn: this.editIsDone })
+                        .onChange((isOn) => {
+                          this.editIsDone = isOn;
+                        })
+                        .selectedColor('#999')
+                    }
                   }
+                  .width('100%')
+                  .justifyContent(FlexAlign.SpaceBetween)
                 }
-                .width('100%')
-                .justifyContent(FlexAlign.SpaceBetween)
 
               } else {
                 // --- 浏览模式：标题展示 ---

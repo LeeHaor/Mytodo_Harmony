@@ -313,7 +313,7 @@ struct TaskList {
           Text('<')
             .fontSize(24)
             .fontColor('#333')
-            .onClick(() => router.back())
+            .onClick(() => {router.replaceUrl({ url: 'pages/welcome' });})
             .padding({ right: 16 })
 
           Column() {

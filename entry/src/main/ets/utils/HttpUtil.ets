@@ -11,6 +11,7 @@ export interface HttpResponse {
 
 export class HttpUtil {
   // 使用类名而不是this访问静态属性
+  //private static readonly baseURL: string = 'http://localhost:8080';
   private static readonly baseURL: string = AppConfig.getBaseURL(); //每次运行时要更改为本机ip地址
 
   // 定义明确的返回类型，不使用any

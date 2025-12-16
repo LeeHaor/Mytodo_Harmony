@@ -469,6 +469,7 @@ struct AITaskInput {
                   .fontColor('#666')
                   .onClick(() => {
                     // 跳转到任务创建页面，携带解析结果
+                    console.log('【AI解析结果 - 准备跳转】:', JSON.stringify(this.parsedTask, null, 2));
                     router.pushUrl({
                       url: 'pages/taskDetail',
                       params: {
