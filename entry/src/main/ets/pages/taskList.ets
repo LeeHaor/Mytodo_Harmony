@@ -329,6 +329,30 @@ struct TaskList {
           .alignItems(HorizontalAlign.Start)
 
           Blank()
+
+
+          // 添加AI按钮
+          Row({ space: 12 }) {
+            // AI智能创建按钮
+            Text('🤖')
+              .fontSize(20)
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/AITaskInput' });
+              })
+
+            // 每日摘要按钮
+            Text('📊')
+              .fontSize(20)
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/DailySummaryList' });
+              })
+          }
+
+
+
+
+
+
         }
         .width('100%')
         .height(60)

@@ -6,6 +6,9 @@
     "pages/welcome",
     "pages/profile",
     "pages/taskList",
-    "pages/taskDetail"
+    "pages/taskDetail",
+    "pages/AITaskInput",
+    "pages/DailySummaryList",
+    "pages/DailySummaryDetail" 
   ]
 }

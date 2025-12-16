@@ -161,6 +161,26 @@ struct Welcome {
                 });
               })
 
+            Button('AI智能创建')
+              .width('100%')
+              .height(45)
+              .backgroundColor('#9C27B0')
+              .fontColor(Color.White)
+              .margin({ bottom: 15 })
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/AITaskInput' });
+              })
+
+            Button('每日摘要')
+              .width('100%')
+              .height(45)
+              .backgroundColor('#FF9800')
+              .fontColor(Color.White)
+              .margin({ bottom: 15 })
+              .onClick(() => {
+                router.pushUrl({ url: 'pages/DailySummaryList' });
+              })
+
             Button('个人中心')
               .width('100%')
               .height(45)
