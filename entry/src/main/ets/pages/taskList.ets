@@ -1,6 +1,7 @@
 import router from '@ohos.router';
 import { fetchTasks, createTask, updateTask, deleteTask } from '../utils/taskService';
 import promptAction from '@ohos.promptAction';
+import { PromptAction } from '@kit.ArkUI';
 
 // 确保接口定义与 TaskService.ets 中的 fetchTasks 返回的一致
 interface TodoItem {
@@ -160,6 +161,8 @@ struct AddTaskDialog {
         Button('创建任务')
           .onClick(() => {
             if (!this.taskTitle.trim()) {
+              const uiContext: UIContext = this.getUIContext();
+              const promptAction: PromptAction = uiContext.getPromptAction();
               promptAction.showToast({ message: '请输入任务标题' });
               return;
             }
@@ -237,10 +240,14 @@ struct TaskList {
     try {
       await createTask(title, desc, date, priority);
       await this.loadTasks();
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
       promptAction.showToast({ message: '任务添加成功' });
     } catch (error) {
       let msg = '添加失败';
       if (error instanceof Error) msg = error.message;
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
       promptAction.showToast({ message: msg });
     }
   }
@@ -262,6 +269,10 @@ struct TaskList {
     try {
       await deleteTask(taskId);
       await this.loadTasks();
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
+      promptAction.showToast({ message: '任务已删除' });
+
     } catch (error) {
       console.error('删除失败:', JSON.stringify(error));
     }
