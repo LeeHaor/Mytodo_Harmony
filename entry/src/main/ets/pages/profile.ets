@@ -457,6 +457,8 @@ struct Profile {
   }
 
   // 保存修改
+  // 在 profile.ets 的 handleSave 方法中修改
+
   private async handleSave() {
     if (!this.canSave()) {
       const uiContext: UIContext = this.getUIContext();
@@ -494,22 +496,11 @@ struct Profile {
 
       if (result.code === '200') {
         const uiContext: UIContext = this.getUIContext();
-        // 2. 通过UIContext拿到PromptAction对象
         const promptAction: PromptAction = uiContext.getPromptAction();
-        // 3. 用这个对象调用showToast
         promptAction.showToast({ message: '修改成功', duration: 2000 });
 
-        // 直接更新本地数据，避免重新加载的网络请求
-        if (this.userInfo) {
-          if (updateData.telephone !== undefined) {
-            this.userInfo.telephone = updateData.telephone;
-          }
-          if (updateData.email !== undefined) {
-            this.userInfo.email = updateData.email;
-          }
-          this.userInfo.updatedTime = new Date().toISOString();
-          this.updateTimeFormatted = this.formatDate(this.userInfo.updatedTime);
-        }
+        // 关键修改：保存成功后，重新从服务器加载用户信息
+        await this.reloadUserInfo();
 
         this.isEditing = false;
       } else {
@@ -524,6 +515,67 @@ struct Profile {
       promptAction.showToast({ message: '修改失败', duration: 3000 });
     }
   }
+
+  // 新增：重新加载用户信息的方法
+  private async reloadUserInfo() {
+    try {
+      // 设置加载状态
+      this.isLoading = true;
+
+      // 从token中获取用户名
+      const username = UserService.getUsernameFromToken(this.token) ||
+        await PreferencesUtil.getUsername();
+
+      if (!username) {
+        console.error('无法获取用户名');
+        return;
+      }
+
+      // 重新从服务器获取用户信息
+      const result = await UserService.getUserInfo(username, this.token);
+
+      if (result.code === '200' && result.data) {
+        // 更新本地用户信息
+        this.userInfo = result.data;
+
+        // 重新初始化表单数据
+        this.editUsername = this.userInfo.username || '';
+        this.editTelephone = this.userInfo.telephone || '';
+        this.editEmail = this.userInfo.email || '';
+
+        // 重新格式化时间
+        if (this.userInfo.createdTime) {
+          this.createTimeFormatted = this.formatDate(this.userInfo.createdTime);
+        }
+        if (this.userInfo.updatedTime) {
+          this.updateTimeFormatted = this.formatDate(this.userInfo.updatedTime);
+        }
+
+        console.info('用户信息重新加载成功');
+      } else {
+        console.error('重新加载用户信息失败:', result.msg);
+        const uiContext: UIContext = this.getUIContext();
+        const promptAction: PromptAction = uiContext.getPromptAction();
+        promptAction.showToast({
+          message: '用户信息刷新失败，请返回重试',
+          duration: 3000
+        });
+      }
+    } catch (error) {
+      console.error('重新加载用户信息异常:', JSON.stringify(error));
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
+      promptAction.showToast({
+        message: '网络连接异常，信息可能未同步',
+        duration: 3000
+      });
+    } finally {
+      // 恢复加载状态
+      this.isLoading = false;
+    }
+  }
+
+
 
   // 更换头像（待实现）
   private async handleChangeAvatar() {
