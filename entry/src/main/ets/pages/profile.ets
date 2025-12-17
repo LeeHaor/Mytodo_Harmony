@@ -4,6 +4,8 @@ import promptAction from '@ohos.promptAction';
 import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { UserService, UserResponse, UpdateUserRequest } from '../utils/UserService';
 import { PromptAction, UIContext } from '@ohos.arkui.UIContext';
+import { ImageUploadService } from '../utils/ImageUploadService';
+import { common } from '@kit.AbilityKit';
 
 @Entry
 @Component
@@ -578,11 +580,59 @@ struct Profile {
 
 
   // 更换头像（待实现）
+  // 在 profile.ets 中修改 handleChangeAvatar 方法
   private async handleChangeAvatar() {
-    const uiContext: UIContext = this.getUIContext();
-    const promptAction: PromptAction = uiContext.getPromptAction();
-    promptAction.showToast({ message: '头像上传功能待开发', duration: 2000 });
-    // 这里可以集成之前实现的头像上传功能
+    try {
+      // 检查token
+      if (!this.token) {
+        const uiContext: UIContext = this.getUIContext();
+        const promptAction: PromptAction = uiContext.getPromptAction();
+        promptAction.showToast({
+          message: '用户未登录，请重新登录',
+          duration: 3000
+        });
+        router.replaceUrl({ url: 'pages/login' });
+        return;
+      }
+
+      const context = getContext(this) as common.Context;
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
+
+      // 显示加载提示
+      promptAction.showToast({
+        message: '正在选择图片...',
+        duration: 2000
+      });
+
+      // 使用新的ImageUploadService
+      const ossUrl = await ImageUploadService.selectAndUploadAvatar(context, this.token);
+
+      if (ossUrl) {
+        // 上传成功，更新本地头像显示
+        promptAction.showToast({
+          message: '头像上传成功',
+          duration: 2000
+        });
+
+        // 重新加载用户信息
+        await this.loadUserInfo();
+      } else {
+        // 上传失败或用户取消
+        promptAction.showToast({
+          message: '头像上传失败或已取消',
+          duration: 2000
+        });
+      }
+    } catch (error) {
+      console.error('更换头像失败:', JSON.stringify(error));
+      const uiContext: UIContext = this.getUIContext();
+      const promptAction: PromptAction = uiContext.getPromptAction();
+      promptAction.showToast({
+        message: '更换头像失败，请检查权限',
+        duration: 3000
+      });
+    }
   }
 
   // 退出登录

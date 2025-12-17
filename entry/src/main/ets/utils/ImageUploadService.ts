@@ -1,120 +1,137 @@
 // entry/src/main/ets/utils/ImageUploadService.ts
-import http from '@ohos.net.http';
-import { ImagePickerUtil } from './ImagePickerUtil';
 import common from '@ohos.app.ability.common';
-import promptAction from '@ohos.promptAction';
-
-class SimpleTextEncoder {
-  encode(str: string): Uint8Array {
-    const bytes = new Uint8Array(str.length);
-    for (let i = 0; i < str.length; i++) {
-      bytes[i] = str.charCodeAt(i);
-    }
-    return bytes;
-  }
-}
-
-class SimpleTextDecoder {
-  decode(buffer: ArrayBuffer): string {
-    return String.fromCharCode(...new Uint8Array(buffer));
-  }
-}
+import picker from '@ohos.file.picker';
+import http from '@ohos.net.http';
+import { AppConfig } from '../config/config';
 
 export class ImageUploadService {
-  // 修复：使用统一的baseURL
-  private static baseUrl: string = 'http://localhost:8080'; // 与HttpUtil保持一致
-
   /**
-   * 选择图片并上传到OSS（完整流程：选择→转换→压缩→上传）
-   * @param context 页面上下文
+   * 选择并上传头像
+   * @param context 上下文
+   * @param token 用户token
+   * @returns 上传成功后的头像URL，失败返回null
    */
-  static async selectAndUploadAvatar(context: common.Context): Promise<string | null> {
+  static async selectAndUploadAvatar(context: common.Context, token: string): Promise<string | null> {
     try {
-      // 1. 从相册选择图片
-      const imageUri = await ImagePickerUtil.pickFromGallery(context);
+      console.info('开始选择并上传头像...');
+
+      // 1. 选择图片
+      const imageUri = await this.pickImageFromGallery(context);
       if (!imageUri) {
         console.info('用户取消选择图片');
         return null;
       }
 
-      // 2. URI转Base64
-      const base64 = await ImagePickerUtil.imageUriToBase64(imageUri);
-      if (!base64) {
-        return null;
-      }
+      console.info('已选择图片，URI:', imageUri);
 
-      // 3. 压缩图片（减少上传体积）
-      const compressedBase64 = await ImagePickerUtil.compressImage(base64, 0.5);
+      // 2. 上传图片
+      const ossUrl = await this.uploadAvatar(imageUri, token);
 
-      // 4. 上传到后端（转换为multipart/form-data）
-      const ossUrl = await this.uploadToOss(compressedBase64);
       return ossUrl;
     } catch (error) {
-      console.error(`图片上传全流程失败: ${JSON.stringify(error)}`);
+      console.error('头像上传失败:', JSON.stringify(error));
       return null;
     }
   }
 
-  private static async uploadToOss(base64: string): Promise<string | null> {
+  /**
+   * 从相册选择图片
+   */
+  private static async pickImageFromGallery(context: common.Context): Promise<string | null> {
     try {
-      // 1. 去掉Base64前缀，获取二进制数据
-      const base64WithoutPrefix = base64.replace(/^data:image\/\w+;base64,/, '');
-      const imageBuffer = ImagePickerUtil.base64ToArrayBuffer(base64WithoutPrefix);
+      const photoPicker = new picker.PhotoViewPicker();
+      const photoSelectOptions = new picker.PhotoSelectOptions();
 
-      // 2. 构造multipart/form-data请求体
-      const boundary = '----OhosAvatarBoundary' + Math.random().toString(36).slice(2, 15);
-      const encoder = new SimpleTextEncoder();
+      // 设置选择选项
+      photoSelectOptions.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
+      photoSelectOptions.maxSelectNumber = 1;
 
-      const formParts: Uint8Array[] = [
-        encoder.encode(`--${boundary}\r\n`),
-        encoder.encode('Content-Disposition: form-data; name="avatarFile"; filename="avatar.jpg"\r\n'),
-        encoder.encode('Content-Type: image/jpeg\r\n\r\n'),
-        imageBuffer,
-        encoder.encode(`\r\n--${boundary}--\r\n`)
-      ];
+      console.info('打开相册选择器...');
+      const photoPickerResult = await photoPicker.select(photoSelectOptions);
 
-      // 合并所有部分为一个Uint8Array
-      const totalLength = formParts.reduce((len, part) => len + part.length, 0);
-      const formData = new Uint8Array(totalLength);
-      let offset = 0;
-      formParts.forEach(part => {
-        formData.set(part, offset);
-        offset += part.length;
-      });
+      if (photoPickerResult && photoPickerResult.photoUris && photoPickerResult.photoUris.length > 0) {
+        const selectedImageUri = photoPickerResult.photoUris[0];
+        console.info('成功选择图片:', selectedImageUri);
+        return selectedImageUri;
+      }
 
-      // 3. 发送HTTP请求
+      console.warn('未选择图片');
+      return null;
+    } catch (error) {
+      console.error('打开相册失败:', JSON.stringify(error));
+      return null;
+    }
+  }
+
+  /**
+   * 上传头像到服务器
+   * @param imageUri 图片URI
+   * @param token 用户token
+   */
+  private static async uploadAvatar(imageUri: string, token: string): Promise<string | null> {
+    try {
+      console.info('开始上传头像到服务器...');
+
       const httpRequest = http.createHttp();
+      const baseURL = AppConfig.getBaseURL();
+      const uploadUrl = `${baseURL}/api/accounts/avatar`;
+
+      // 准备上传数据
+      const requestBody = {
+        data: imageUri, // 直接传递URI，系统会自动处理文件上传
+        name: 'avatarFile', // 对应后端的参数名
+        filename: 'avatar.jpg' // 文件名
+      };
+
       const response = await httpRequest.request(
-        `${this.baseUrl}/api/accounts/avatar`,
+        uploadUrl,
         {
           method: http.RequestMethod.POST,
           header: {
-            'Content-Type': `multipart/form-data; boundary=${boundary}`,
-            'Connection': 'keep-alive'
+            'Content-Type': 'multipart/form-data',
+            'token': token
           },
-          extraData: formData.buffer,
-          readTimeout: 30000,
-          connectTimeout: 10000
+          extraData: requestBody,
+          connectTimeout: 30000,
+          readTimeout: 30000
         }
       );
 
-      // 4. 处理响应
+      httpRequest.destroy();
+
+      console.info('上传响应状态码:', response.responseCode);
+      console.info('上传响应数据:', response.result);
+
       if (response.responseCode === 200) {
-        const decoder = new SimpleTextDecoder();
-        const result = JSON.parse(decoder.decode(response.result as ArrayBuffer));
-        if (result.code === '200' && result.data) {
-          return result.data;
+        const result = JSON.parse(response.result.toString());
+        if (result.code === '200') {
+          console.info('头像上传成功');
+          // 重新获取用户信息以获取新的头像URL
+          return await this.getUpdatedAvatarUrl(token);
         } else {
-          promptAction.showToast({ message: `上传失败: ${result.msg}`, duration: 2000 });
+          console.error('上传失败:', result.msg);
           return null;
         }
       } else {
-        promptAction.showToast({ message: `上传失败，状态码: ${response.responseCode}`, duration: 2000 });
+        console.error('服务器响应异常:', response.responseCode);
         return null;
       }
     } catch (error) {
-      console.error(`OSS上传失败: ${JSON.stringify(error)}`);
-      promptAction.showToast({ message: '图片上传失败，请检查网络', duration: 2000 });
+      console.error('上传过程异常:', JSON.stringify(error));
+      return null;
+    }
+  }
+
+  /**
+   * 获取更新后的头像URL
+   */
+  private static async getUpdatedAvatarUrl(token: string): Promise<string | null> {
+    try {
+      // 这里可以调用获取用户信息的接口，但需要用户名
+      // 简化处理：返回null，让前端自己重新加载用户信息
+      return null;
+    } catch (error) {
+      console.error('获取更新后头像URL失败:', JSON.stringify(error));
       return null;
     }
   }

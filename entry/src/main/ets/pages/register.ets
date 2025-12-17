@@ -6,6 +6,7 @@ import { PreferencesUtil } from '../utils/PreferencesUtil';
 import { ImageUploadService } from '../utils/ImageUploadService';
 import common from '@ohos.app.ability.common';
 import { PromptAction } from '@kit.ArkUI';
+import { picker } from '@kit.CoreFileKit';
 
 @Entry
 @Component
@@ -175,31 +176,58 @@ struct Register {
   }
 
   // ========== 新增：头像上传处理方法 ==========
+  // 在 register.ets 中修改 handleUploadAvatar 方法
   private async handleUploadAvatar() {
     if (this.isUploading) return;
 
     this.isUploading = true;
     try {
-      console.info('开发模式：使用模拟头像URL');
+      const context = getContext(this) as common.Context;
 
-      // 直接使用一个模拟的OSS URL
-      this.avatarUrl = 'https://wwhyiyun.oss-cn-nanjing.aliyuncs.com/avatars/8eac8a5b-d5f7-48a0-b4df-dc200743d9d9.png';
+      // 在虚拟设备上使用真实的图片选择功能
+      const photoPicker = new picker.PhotoViewPicker();
+      const photoSelectOptions = new picker.PhotoSelectOptions();
+      photoSelectOptions.MIMEType = picker.PhotoViewMIMETypes.IMAGE_TYPE;
+      photoSelectOptions.maxSelectNumber = 1;
+
+      const photoPickerResult = await photoPicker.select(photoSelectOptions);
+
+      if (photoPickerResult && photoPickerResult.photoUris && photoPickerResult.photoUris.length > 0) {
+        const selectedImageUri = photoPickerResult.photoUris[0];
+
+        // 保存本地预览URI
+        this.avatarUri = selectedImageUri;
+
+        const uiContext: UIContext = this.getUIContext();
+        const promptAction: PromptAction = uiContext.getPromptAction();
+        promptAction.showToast({
+          message: '已选择图片，注册后可在个人中心修改',
+          duration: 2000
+        });
+
+        // 注意：注册时无法上传头像，因为需要token
+        // 这里只保存本地预览，不实际上传到OSS
+      } else {
+        const uiContext: UIContext = this.getUIContext();
+        const promptAction: PromptAction = uiContext.getPromptAction();
+        promptAction.showToast({
+          message: '未选择图片',
+          duration: 1500
+        });
+      }
+
+    } catch (error) {
+      console.error('选择图片失败:', JSON.stringify(error));
       const uiContext: UIContext = this.getUIContext();
       const promptAction: PromptAction = uiContext.getPromptAction();
       promptAction.showToast({
-        message: '开发模式：使用模拟头像（预览器不支持相册）',
+        message: '选择图片失败',
         duration: 2000
       });
-
-    } catch (error) {
-      const uiContext: UIContext = this.getUIContext();
-      const promptAction: PromptAction = uiContext.getPromptAction();
-      promptAction.showToast({ message: '头像上传失败', duration: 2000 });
     } finally {
       this.isUploading = false;
     }
   }
-
 
   // 构建输入项组件
   @Builder
