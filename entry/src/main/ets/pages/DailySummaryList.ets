@@ -270,11 +270,14 @@ struct DailySummaryList {
         .alignItems(HorizontalAlign.Center)
       } else {
         List({ space: 12 }) {
-          ForEach(this.summaries, (summary: DailySummaryResponse, index: number) => {
-            ListItem() {
-              this.buildSummaryCard(summary, index)
-            }
-          }, (summary: DailySummaryResponse) => summary.summary_id.toString())
+          Repeat<DailySummaryResponse>(this.summaries)
+            .each((item: RepeatItem<DailySummaryResponse>) => {
+              ListItem() {
+                this.buildSummaryCard(item)
+              }
+            })
+            .key((summary: DailySummaryResponse) => summary.summary_id.toString())
+            .virtualScroll()
 
           // 加载更多
           if (this.hasMore) {
@@ -352,18 +355,18 @@ struct DailySummaryList {
   }
 
   @Builder
-  buildSummaryCard(summary: DailySummaryResponse, index: number) {
+  buildSummaryCard(entry: RepeatItem<DailySummaryResponse>) {
     Column() {
       // 日期标题
       Row() {
-        Text(this.formatDate(summary.summary_date))
+        Text(this.formatDate(entry.item.summary_date))
           .fontSize(18)
           .fontWeight(FontWeight.Bold)
           .fontColor('#333')
 
         Blank()
 
-        Text(this.formatTime(summary.generated_time))
+        Text(this.formatTime(entry.item.generated_time))
           .fontSize(12)
           .fontColor('#999')
       }
@@ -371,7 +374,7 @@ struct DailySummaryList {
       .margin({ bottom: 12 })
 
       // 摘要内容
-      Text(summary.summary_content)
+      Text(entry.item.summary_content)
         .fontSize(14)
         .fontColor('#666')
         .lineHeight(22)
@@ -391,9 +394,9 @@ struct DailySummaryList {
             router.pushUrl({
               url: 'pages/DailySummaryDetail',
               params: {
-                summaryId: summary.summary_id,
-                summaryDate: summary.summary_date,
-                summaryContent: summary.summary_content
+                summaryId: entry.item.summary_id,
+                summaryDate: entry.item.summary_date,
+                summaryContent: entry.item.summary_content
               }
             });
           })
